@@ -1,0 +1,65 @@
+version: '3.8'
+
+services:
+  # Frontend Container
+  frontend:
+    image: nginx:alpine
+    container_name: payment-frontend
+    ports:
+      - "8080:80"
+    volumes:
+      - ./Frontend:/usr/share/nginx/html
+    depends_on:
+      - backend
+    networks:
+      - payment-network
+
+  # Backend Container (Node.js + Express)
+  backend:
+    build: ./backendarea
+    container_name: payment-backend
+    ports:
+      - "3000:3000"
+    environment:
+      - DB_HOST=${DB_HOST}
+      - DB_PORT=${DB_PORT}
+      - DB_NAME=${DB_NAME}
+      - DB_USER=${DB_USER}
+      - DB_PASSWORD=${DB_PASSWORD}
+      - PORT=${PORT}
+    depends_on:
+      database:
+        condition: service_healthy
+    networks:
+      - payment-network
+    restart: unless-stopped
+
+  # Database Container (PostgreSQL)
+  database:
+    image: postgres:15-alpine
+    container_name: payment-database
+    environment:
+      - POSTGRES_DB=${DB_NAME}
+      - POSTGRES_USER=${DB_USER}
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - payment-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+networks:
+  payment-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+    driver: local
